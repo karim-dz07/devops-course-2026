@@ -1,0 +1,6 @@
+---
+app_image: "ghcr.io/karim-dz07/devops-ci-app"
+app_tag: "df196e534df79bf0b5af82f0997db137cdbb506d"
+app_container_name: devops-ci-app
+app_host_port: 5000
+app_internal_port: 5000
