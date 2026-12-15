@@ -31,3 +31,20 @@ sudo visudo -cf /etc/sudoers.d/devops
 
 ## 7. Снимки
 01-clean-install — обновлённая ОС. 02-keys-configured — devops по ключу. 03-ssh-hardened — порт изменён, UFW ещё не включён. Список — `virsh -c qemu:///system snapshot-list devops-vm`.
+
+## 8. Веб-сервер
+На VM установите nginx и rsync. Команды для первого развёртывания из корня копии проекта на VM приведены ниже. Приватный ключ читает master-процесс nginx. Срок действия сертификата 365 дней.
+
+```bash
+sudo apt install -y nginx rsync
+sudo install -d -o devops -g devops -m755 /var/www/devops-site
+sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 -keyout /etc/ssl/private/devops.key -out /etc/ssl/certs/devops.crt -subj /CN=devops.local -addext subjectAltName=DNS:devops.local
+sudo chmod 600 /etc/ssl/private/devops.key
+sudo chmod 644 /etc/ssl/certs/devops.crt
+sudo install -m644 config/devops-site /etc/nginx/sites-available/devops-site
+sudo ln -sfn /etc/nginx/sites-available/devops-site /etc/nginx/sites-enabled/devops-site
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+С хоста выполните `scp devops:/etc/ssl/certs/devops.crt ~/devops.crt`, затем `scripts/deploy.sh --dry-run` и `scripts/deploy.sh`. Переменные CA_CERT и SSH_CONFIG позволяют указать другие пути. rsync задаёт 755 каталогам и 644 файлам. HTTP перенаправляется на HTTPS. Журналы находятся в /var/log/nginx/devops-site.{access,error}.log. Снимок 04-nginx-https сохраняет конфигурацию TLS до доставки.
