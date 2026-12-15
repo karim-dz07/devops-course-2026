@@ -77,3 +77,24 @@ curl -f http://127.0.0.1:5000/health
 
 ## 9.1. КР №2
 Снимок 06-before-kr2 сделан после проверки прокси и сохранения ufw status numbered. Приложение из ветки kr2/variant-1 репозитория devops-kr2 установлено в ~/kr2 по инструкции README этой ветки. API доступен по https://api.devops.local, внутренний адрес 127.0.0.1:8001. Снимок 07-kr2 сохраняет рабочий стенд. CHECK_KR2=1 включает проверки даже при отсутствии каталога проекта.
+
+## 10. Ansible
+
+ПР №11 опирается на снимок 01-clean-install. Состояние №5–8 доступно в 07-kr2. Управляющий узел — Linux, Python и Ansible Core 2.18.6. Управляемый — Ubuntu Server 24.04 amd64 192.168.56.101. Команды запускаются из ansible/ после проверки отпечатка и записи ключа VM в known_hosts. Ключ devops_vm хранится только на управляющем узле.
+
+```bash
+ansible-galaxy collection install -r requirements.yml
+ansible-inventory --graph
+ansible-playbook -i inventory/bootstrap.ini site.yml --syntax-check
+ansible-playbook -i inventory/bootstrap.ini --private-key "$STUDENT_KEY" site.yml
+ansible all -m ping
+ansible-playbook site.yml
+ansible-playbook verify.yml
+curl --fail http://192.168.56.101/health
+```
+
+STUDENT_KEY указывает на локальный файл ключа student, чей публичный ключ добавлен при создании VM. Вариант с паролем вместо --private-key использует --ask-pass --ask-become-pass. Bootstrap подключается как student на TCP 22. По умолчанию prod.ini выбирает devops на 22 с ключом ~/.ssh/devops_vm и sudo без пароля.
+
+Роль base проверяет ОС, подключает репозиторий Docker и устанавливает службы. ssh создаёт пользователя, добавляет открытый ключ, настраивает sudo, SSH и UFW (22, 80). nginx публикует HTTP на 80. app получает ghcr.io/karim-dz07/devops-ci-app:df196e534df79bf0b5af82f0997db137cdbb506d и проверяет JSON на http://127.0.0.1:5000/health. Это зафиксированная версия ПР №10. Для другой версии передайте -e app_tag=ПОЛНЫЙ_SHA. После КР №3 запуск без переопределения вернёт зафиксированную версию.
+
+verify.yml читает конфигурацию SSH, состояние контейнера, адрес привязки и ответ приложения. Повторный запуск site.yml на исправной VM не меняет ресурсы. При 502 проверьте доступность backend и шаблон, затем повторите site.yml. При неизвестном теге верните проверенный SHA.
