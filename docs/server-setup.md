@@ -48,3 +48,29 @@ sudo nginx -t && sudo systemctl reload nginx
 ```
 
 С хоста выполните `scp devops:/etc/ssl/certs/devops.crt ~/devops.crt`, затем `scripts/deploy.sh --dry-run` и `scripts/deploy.sh`. Переменные CA_CERT и SSH_CONFIG позволяют указать другие пути. rsync задаёт 755 каталогам и 644 файлам. HTTP перенаправляется на HTTPS. Журналы находятся в /var/log/nginx/devops-site.{access,error}.log. Снимок 04-nginx-https сохраняет конфигурацию TLS до доставки.
+
+## 9. Контейнеризация
+На Ubuntu 24.04 amd64 установлены Docker Engine 29.10.2 и Compose 5.8.1. Используется официальный APT-репозиторий Docker.
+
+```bash
+sudo install -d -m755 /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod 644 /etc/apt/keyrings/docker.asc
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" | sudo tee /etc/apt/sources.list.d/docker.list
+sudo apt update
+sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo usermod -aG docker devops
+```
+
+Переподключитесь, чтобы группа docker появилась в id. С хоста выполните `rsync -avz --delete --exclude=.env app/ devops:app/` сначала с --dry-run. На VM выполните следующие команды.
+
+```bash
+cd ~/app
+(umask 077; test -f .env || sed "s/change_me/$(openssl rand -hex 16)/" .env.example >.env)
+chmod 600 .env
+docker compose up -d --build
+docker compose ps
+curl -f http://127.0.0.1:5000/health
+```
+
+Том app_db_data хранит PostgreSQL. Хост БД внутри сети app_backend — db, порт 5432 не опубликован. Снимок 05-docker-compose сохраняет оба сервиса. Обновите config/devops-site по разделу 8. location /app/ передаёт запрос на http://127.0.0.1:5000/ со снятием префикса, а корень остаётся статическим. Проверьте /app/health с --cacert.

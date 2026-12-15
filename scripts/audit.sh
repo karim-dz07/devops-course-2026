@@ -34,5 +34,11 @@ check "Срок сертификата" 0 "$?"
 unsafe=$(find /var/www/devops-site -perm -o+w -print -quit) || unsafe=error
 check "Запись для остальных" "" "$unsafe"
 check "Права TLS-ключа" 600 "$(sudo stat -c %a /etc/ssl/private/devops.key)"
+echo "[5] Контейнеризация"
+check Docker active "$(systemctl is-active docker)"
+check PostgreSQL healthy "$(docker inspect -f '{{.State.Health.Status}}' app-db-1)"
+listeners=$(ss -H -ltn | awk '$4 ~ /:(5000|5432)$/ && $4 !~ /^127\.0\.0\.1:/ {print $4}') || listeners=error
+check "Внешние сокеты 5000/5432" "" "$listeners"
+check "Права app/.env" 600 "$(stat -c %a "$HOME/app/.env")"
 echo "Пройдено: $PASS, не пройдено: $FAIL"
 [[ $FAIL -eq 0 ]]
