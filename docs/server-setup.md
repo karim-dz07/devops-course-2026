@@ -1,0 +1,33 @@
+# Конфигурация devops-vm
+
+## 1. Машина
+Ubuntu Server 24.04 amd64, KVM/libvirt, 2 vCPU, 2048 МиБ, qcow2 25 ГиБ. Начальное состояние — снимок 01-clean-install. Откат стирает последующие изменения в активном диске.
+
+## 2. Сеть
+enp1s0 — DHCP через NAT default (192.168.122.174 при установке). enp2s0 — изолированный мост devops-hostonly, адрес 192.168.56.101/24, хост 192.168.56.1. Проверьте `ip -br a`. Локальное сопоставление для клиента — `192.168.56.101 devops.local api.devops.local`. Для отдельной сессии использован файл hosts через libnss_wrapper.
+
+## 3. Доступ
+Используется прямое соединение Host-only, проброс не требуется. При NAT без второго интерфейса аналог — 127.0.0.1:2222 → гостевой TCP 22, после усиления → 2222. Псевдоним devops указывает на 192.168.56.101, User devops, Port 2222, IdentityFile ~/.ssh/devops_vm, IdentitiesOnly yes.
+
+## 4. Учётные записи и восстановление
+После 01 войдите по выделенному ключу student (sudo) на 22. Проверьте отпечаток ключа узла в консоли. Создайте devops и передайте только публичный ключ. На изолированном стенде автоматизация использует sudo без пароля.
+
+```bash
+sudo adduser --disabled-password --gecos '' devops
+sudo usermod -aG sudo devops
+sudo install -d -o devops -g devops -m700 /home/devops/.ssh
+# Сначала доставьте devops_vm.pub в домашний каталог student
+sudo install -o devops -g devops -m600 ~/devops_vm.pub /home/devops/.ssh/authorized_keys
+echo 'devops ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/devops
+sudo chmod 440 /etc/sudoers.d/devops
+sudo visudo -cf /etc/sudoers.d/devops
+```
+
+## 5. SSH
+Скопируйте config/ и scripts/ в ~/devops-course-2026/ пользователя devops. Проверьте вход по ключу на 22. Из этой сессии запустите `scripts/secure-vm.sh ssh`. Файл config/00-hardening.conf устанавливается в /etc/ssh/sshd_config.d/ раньше 50-cloud-init.conf. Порт 2222, только devops по ключу, root, пароль, пустые пароли и X11 отключены. MaxAuthTries 3, LoginGraceTime 30, ClientAliveInterval 300 и ClientAliveCountMax 2. До выхода проверьте новую сессию и `sudo ss -ltnp`. При сохранении старого слушателя перезагрузите гостя после проверки конфигурации.
+
+## 6. UFW
+Из новой сессии на 2222 выполните `scripts/secure-vm.sh firewall`. Входящие deny, исходящие allow, TCP 80/443 allow, 2222 limit, журнал medium. Проверьте `sudo ufw status verbose` и `hostname -f` (devops-vm.devops.local). Сценарий аудита запускается на госте из ~/devops-course-2026.
+
+## 7. Снимки
+01-clean-install — обновлённая ОС. 02-keys-configured — devops по ключу. 03-ssh-hardened — порт изменён, UFW ещё не включён. Список — `virsh -c qemu:///system snapshot-list devops-vm`.
