@@ -40,5 +40,17 @@ check PostgreSQL healthy "$(docker inspect -f '{{.State.Health.Status}}' app-db-
 listeners=$(ss -H -ltn | awk '$4 ~ /:(5000|5432)$/ && $4 !~ /^127\.0\.0\.1:/ {print $4}') || listeners=error
 check "Внешние сокеты 5000/5432" "" "$listeners"
 check "Права app/.env" 600 "$(stat -c %a "$HOME/app/.env")"
+if [[ -d "$HOME/kr2" || ${CHECK_KR2:-0} == 1 ]]; then
+    echo "[6] Контрольная работа № 2"
+    kr2=(docker compose --project-directory "$HOME/kr2")
+    redis_id=$("${kr2[@]}" ps -q redis)
+    check Redis healthy "$(docker inspect -f '{{.State.Health.Status}}' "$redis_id")"
+    check "Публикация API" 127.0.0.1:8001 "$("${kr2[@]}" port app 8001)"
+    check "Права kr2/.env" 600 "$(stat -c %a "$HOME/kr2/.env")"
+    openssl x509 -in /etc/ssl/certs/kr2.crt -noout -checkend 2592000 >/dev/null
+    check "Срок kr2.crt" 0 "$?"
+    [[ -L /etc/nginx/sites-enabled/kr2 && -f /etc/nginx/sites-enabled/kr2 ]]
+    check "Ссылка kr2" 0 "$?"
+fi
 echo "Пройдено: $PASS, не пройдено: $FAIL"
 [[ $FAIL -eq 0 ]]
